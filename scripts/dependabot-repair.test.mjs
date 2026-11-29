@@ -17,17 +17,50 @@ test("transitive repairs include all direct parents and coordinate Workers tooli
     {
       dependencies: {
         hono: {},
-        wrangler: { dependencies: { vulnerable: {} } },
         other: { optionalDependencies: { vulnerable: {} } },
+      },
+      devDependencies: {
+        wrangler: { dependencies: { vulnerable: {} } },
+        "@cloudflare/vitest-plugin": {},
       },
     },
   ];
   assert.deepEqual(parentsFor(tree, "vulnerable"), [
-    "@cloudflare/vitest-pool-workers",
+    "@cloudflare/vitest-plugin",
     "other",
     "wrangler",
   ]);
   assert.deepEqual(parentsFor(tree, "missing"), []);
+});
+
+test("plugin repairs coordinate Wrangler across workspace projects", () => {
+  const tree = [
+    { devDependencies: { wrangler: {} } },
+    {
+      devDependencies: {
+        "@cloudflare/vitest-plugin": { dependencies: { vulnerable: {} } },
+      },
+    },
+  ];
+  for (const target of ["vulnerable", "@cloudflare/vitest-plugin", "wrangler"])
+    assert.deepEqual(parentsFor(tree, target), [
+      "@cloudflare/vitest-plugin",
+      "wrangler",
+    ]);
+});
+
+test("Workers coordination never adds an absent direct dependency", () => {
+  for (const name of ["wrangler", "@cloudflare/vitest-plugin"]) {
+    const tree = [{ devDependencies: { [name]: {} } }];
+    assert.deepEqual(parentsFor(tree, name), [name]);
+  }
+  assert.deepEqual(
+    parentsFor(
+      [{ devDependencies: { other: { dependencies: { vulnerable: {} } } } }],
+      "vulnerable",
+    ),
+    ["other"],
+  );
 });
 const alert = {
   number: 2,

@@ -46,20 +46,21 @@ export function parentsFor(tree, target) {
       ),
     );
   const parents = new Set();
+  const directDependencies = new Set();
   for (const project of tree) {
     for (const group of groups) {
       for (const [name, node] of Object.entries(project[group] ?? {})) {
+        directDependencies.add(name);
         if (contains(name, node)) parents.add(name);
       }
     }
   }
-  // These packages share the workerd runtime and must pass validation together.
-  if (
-    parents.has("wrangler") ||
-    parents.has("@cloudflare/vitest-pool-workers")
-  ) {
-    parents.add("wrangler");
-    parents.add("@cloudflare/vitest-pool-workers");
+  // Coordinate installed Workers tooling without adding absent dependencies.
+  const workersTooling = ["wrangler", "@cloudflare/vitest-plugin"];
+  if (workersTooling.some((name) => parents.has(name))) {
+    for (const name of workersTooling) {
+      if (directDependencies.has(name)) parents.add(name);
+    }
   }
   const workspaceNames = new Set(tree.map((project) => project.name));
   return [...parents]
