@@ -1,5 +1,14 @@
-import { applyD1Migrations, env, fetchMock } from "cloudflare:test";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { applyD1Migrations } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import app, { hash } from "../src/index";
 import { generateKeyPair, exportJWK, SignJWT, type JWTPayload } from "jose";
 import { pkceChallenge } from "../src/crypto";
@@ -83,14 +92,9 @@ async function prepareLogin(
     },
   };
 }
+const pendingTokens: string[] = [];
 function mockToken(jwt: string) {
-  fetchMock
-    .get("https://oauth2.googleapis.com")
-    .intercept({ path: "/token", method: "POST" })
-    .reply(200, {
-      id_token: jwt,
-      access_token: "discarded-google-access-token",
-    });
+  pendingTokens.push(jwt);
 }
 async function join(session = "s1") {
   const login = await prepareLogin(session);
@@ -134,20 +138,40 @@ const query = (
 ) => `?${new URLSearchParams({ pageUrl: url, path })}`;
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
   const pair = await generateKeyPair("RS256", { extractable: true });
   signingKey = pair.privateKey;
   const jwk = await exportJWK(pair.publicKey);
-  fetchMock
-    .get("https://www.googleapis.com")
-    .intercept({ path: "/oauth2/v3/certs", method: "GET" })
-    .reply(200, {
-      keys: [{ ...jwk, kid: "test-google-key", alg: "RS256", use: "sig" }],
-    })
-    .persist();
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+    const request = new Request(...args);
+    if (
+      request.url === "https://www.googleapis.com/oauth2/v3/certs" &&
+      request.method === "GET"
+    ) {
+      return Response.json({
+        keys: [{ ...jwk, kid: "test-google-key", alg: "RS256", use: "sig" }],
+      });
+    }
+    if (
+      request.url === "https://oauth2.googleapis.com/token" &&
+      request.method === "POST"
+    ) {
+      const jwt = pendingTokens.shift();
+      if (jwt === undefined) throw new Error("Unexpected Google token request");
+      return Response.json({
+        id_token: jwt,
+        access_token: "discarded-google-access-token",
+      });
+    }
+    throw new Error(
+      `Unexpected outbound request: ${request.method} ${request.url}`,
+    );
+  });
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 beforeEach(async () => {
+  pendingTokens.length = 0;
   await env.DB.batch(
     [
       "DELETE FROM site_feedback",
