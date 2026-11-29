@@ -14,7 +14,7 @@ Google 認証では `openid profile` を要求します。D1 に Google subject 
 
 ## ローカルセットアップ
 
-Node.js 22 LTS、pnpm 10.9.0 を使用し、リポジトリのルートで実行します。Wrangler とテストプールは互換性のため固定しているので、ロックファイルを使用してください。ローカル実行に Cloudflare アカウントは不要ですが、Google OAuth の設定は必須です。
+Node.js 22 LTS、pnpm 10.9.0 を使用し、リポジトリのルートで実行します。Wrangler と Workers 用の Vitest プラグインは互換性のため固定しているので、ロックファイルを使用してください。ローカル実行に Cloudflare アカウントは不要ですが、Google OAuth の設定は必須です。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -66,7 +66,7 @@ pnpm test:browser
 pnpm test:permissions
 ```
 
-`pnpm test` は単体・DOM・初期データ生成の認証情報ファイルテストに加え、Workers ランタイム内の実 SQLite / D1 でマイグレーションと API を検証します。ストレージはテストごとに分離します。`pnpm build` は拡張機能のビルドと Worker のドライランのみで、CI も認証情報やデプロイを必要としません。一部のサンドボックスでは workerd / Chrome の起動とループバックのポート使用に許可が必要です。
+`pnpm test` は単体・DOM・初期データ生成の認証情報ファイルテストに加え、Workers ランタイム内の実 SQLite / D1 でマイグレーションと API を検証します。D1 ストレージはテストファイル単位で分離し、API 統合テストは各ケースの前にテーブルの内容を初期化します。`pnpm build` は拡張機能のビルドと Worker のドライランのみで、CI も認証情報やデプロイを必要としません。一部のサンドボックスでは workerd / Chrome の起動とループバックのポート使用に許可が必要です。
 
 拡張機能のリリース候補は [Extension release candidate](.github/workflows/extension-release.yml) が `main` への `apps/extension/manifest.json` の変更で自動生成します。バージョンを更新してマージすると、lint・型チェック・D1 統合テストを含むテスト・ビルド・パッケージ化の成功後に `extension-v<バージョン>` タグを作成します。既存タグは移動せず、別コミットで同じバージョンを再使用すると失敗します。manifest のバージョンを使った ZIP と SHA-256 を、タグ・コミット SHA 付きの Actions artifact に7日間保持します。タグ作成には `contents: write` を使用します。リポジトリのタグ保護規則がある場合は GitHub Actions にタグ作成を許可する必要があります。
 
